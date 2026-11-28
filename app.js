@@ -282,6 +282,11 @@ function render0() {
   else $('#app').innerHTML=V[S.tab]();
   $('#tabs').innerHTML=tabBarHtml();
 }function render() { render0(); afterRender(); }
+$('#app').addEventListener('click',(e)=>{
+  const button=e.target.closest('[data-open-workout]');
+  if(!button)return;
+  openWorkout(Number(button.dataset.week),Number(button.dataset.session));
+});
 function go(t) { if(t==='correr') previewRequested=false; S.tab=t; S.err=''; S.activeWorkout=null; S.sessionSaved=null; S.planEditor=false; render(); window.scrollTo(0,0); }
 function calc() {
   const d = num($('#kd').value), t = toSecs($('#kt').value), p = toSecs($('#kp').value); let r = null;
@@ -442,6 +447,14 @@ async function importPlanFile(input) {
     saveNewPlan(planFromRows(rows,file.name.replace(/\.[^.]+$/,'')));
   } catch(e) { S.planImportErr=e.message||'Não consegui ler esta planilha.'; render(); }
   finally { input.value=''; }
+}function toggleSessionComplete(weekIndex,sessionIndex) {
+  const key=sessionKey(weekIndex,sessionIndex);
+  if(!key)return;
+  if(S.completed[key]) {
+    Object.keys(S.runLinks).forEach((id)=>{if(S.runLinks[id]===key) delete S.runLinks[id];});
+    delete S.completed[key];
+  } else S.completed[key]=true;
+  save(); render();
 }function openWorkout(weekIndex,sessionIndex) { const weeks=getPlanWeeks(), w=weeks[weekIndex], day=w&&Array.isArray(w.dias)?w.dias[sessionIndex]:null; if(!day) { S.err='Não encontrei os detalhes deste treino. Atualize o plano e tente novamente.'; return render(); } S.err=''; S.activeWorkout={weekIndex,sessionIndex}; S.sessionView='detail'; S.sessionLogErr=''; S.sessionSaved=null; render(); window.scrollTo(0,0); }
 function closeWorkout() { S.activeWorkout=null; S.sessionView='detail'; S.sessionLogErr=''; render(); window.scrollTo(0,0); }
 function openSessionLog() { if(!activeWorkoutData()) return; S.sessionView='log'; S.sessionLogErr=''; render(); window.scrollTo(0,0); }
@@ -498,7 +511,7 @@ function weekCard(w,index,start) {
   const segments=days.map((d,j)=>'<i class="week-segment '+(S.completed[sessionKey(index,j)]?'done':'')+'"></i>').join('');
   const rows=days.map((d,j)=>{
     const type=d.tipo||d.n||'Treino', dia=d.dia||('Treino '+(j+1)), done=!!S.completed[sessionKey(index,j)], distance=Number(d.km)>0?String(d.km).replace('.',',')+' km':'';
-return '<div class="session-item '+(done?'is-complete':'')+'"><button class="session-open" type="button" aria-label="Abrir detalhes: '+type+'" onclick="event.stopPropagation();openWorkout('+index+','+j+')"><span class="session-day">'+dia+'</span><span class="workout-badge '+workoutClass(type)+'"></span><span class="session-title">'+type+'</span><span class="session-distance">'+distance+'</span>'+(done?'<span class="session-done-marker" aria-label="Concluído">'+ic('check',15)+'</span>':'')+ic('back',18)+'</button></div>';
+return '<div class="session-item '+(done?'is-complete':'')+'"><button class="session-open" type="button" data-open-workout="1" data-week="'+index+'" data-session="'+j+'" aria-label="Abrir detalhes: '+type+'"><span class="session-day">'+dia+'</span><span class="workout-badge '+workoutClass(type)+'"></span><span class="session-title">'+type+'</span><span class="session-distance">'+distance+'</span>'+ic('back',18)+'</button><button class="session-complete '+(done?'done':'')+'" type="button" aria-label="'+(done?'Treino concluído':'Marcar treino como concluído')+'" onclick="toggleSessionComplete('+index+','+j+')">'+ic('check',17)+'</button></div>';
   }).join('');
   return '<article class="week-card '+(open?'is-open':'')+'"><button class="week-toggle" aria-expanded="'+open+'" onclick="toggleWeek('+index+')"><span class="week-topline">'+weekDateLabel(start,index)+'</span><span class="week-heading"><b>'+title+'</b>'+ic('back',21)+'</span><span class="week-progress" aria-label="'+completed+' de '+days.length+' treinos concluídos">'+segments+'</span><span class="week-progress-label">'+completed+' de '+days.length+' treinos concluídos</span><span class="week-stats"><span>Total de treinos: <b>'+days.length+'</b></span><span>Distância: <b>'+total.toFixed(2).replace('.',',')+' km</b></span></span></button>'+(open ? '<div class="week-sessions">'+(w.foco ? '<p class="week-focus">'+w.foco+'</p>' : '')+rows+'</div>' : '')+'</article>';
 }const semChips = () => S.treino.semanas.length > 1 ? '<div class="chips">'+S.treino.semanas.map((w, i) => '<button class="chip '+(semAtual() === i ? 'on' : '')+'" onclick="setSem('+i+')">Semana '+(i+1)+'</button>').join('')+'</div>' : '';
