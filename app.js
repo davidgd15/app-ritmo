@@ -31,7 +31,7 @@ const NUTRI = {
   pos: [['Ovos + pão ou tapioca','Proteína + carbo para recuperar.'],['Iogurte com frutas e granola','Prático e rápido.'],['Arroz, feijão e frango','Refeição completa em até 2h.'],['Água ou água de coco','Repor líquidos e minerais.']]
 };
 Object.assign(P, { more:'<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>', edit:'<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/>' });
-let S = { tab:'home', planEditor:false, planImportErr:'', userPlan:null, planBuild:null, synced:[], treino:null, cloud:'', runs:[], perfil:{nivel:'Iniciante',objetivo:'Saúde',dias:3}, plano:null, claimed:{}, open:null, err:'', chartRange:7, menuRun:null, editRun:null, runEditErr:'', deletedRuns:[], dirtyRuns:[], openWeeks:null, openSession:null, activeWorkout:null, sessionView:'detail', sessionLogErr:'', sessionSaved:null, completed:{}, runLinks:{}, pendingRunLink:null, runLinkErr:'', authMode:'in', authBusy:false };
+let S = { tab:'home', planEditor:false, runModal:false, planImportErr:'', userPlan:null, planBuild:null, synced:[], treino:null, cloud:'', runs:[], perfil:{nivel:'Iniciante',objetivo:'Saúde',dias:3}, plano:null, claimed:{}, open:null, err:'', chartRange:7, menuRun:null, editRun:null, runEditErr:'', deletedRuns:[], dirtyRuns:[], openWeeks:null, openSession:null, activeWorkout:null, sessionView:'detail', sessionLogErr:'', sessionSaved:null, completed:{}, runLinks:{}, pendingRunLink:null, runLinkErr:'', authMode:'in', authBusy:false };
 try {
   const g = (k) => JSON.parse(localStorage.getItem(k) || 'null');
   S.userPlan = g('r2_user_plan'); S.runs = g('r2_runs') || []; S.perfil = g('r2_perfil') || S.perfil; S.plano = g('r2_plano'); S.claimed = g('r2_claimed') || {}; S.synced = g('r2_synced') || []; S.deletedRuns = g('r2_deleted_runs') || []; S.dirtyRuns = g('r2_dirty_runs') || []; S.completed = g('r2_completed') || {}; S.runLinks = g('r2_run_links') || {}; S.pendingRunLink = g('r2_pending_run_link');
@@ -158,7 +158,10 @@ function runHistoryCard(r) {
 const tile = (i, v, l) => '<div class="card tile"><div class="ibox">'+ic(i,18)+'</div><div class="big">'+v+'</div><div class="lbl" style="margin:2px 0 0">'+l+'</div></div>';
 const field = (l, id, ph, mode) => '<div class="lbl">'+l+'</div><input id="'+id+'" placeholder="'+ph+'"'+(mode ? ' inputmode="'+mode+'"' : '')+' oninput="'+(id[0]==='k' ? 'calc()' : '')+'">';
 
-let sim = null;
+function runModalHtml() {
+  const d=S.runDraft||{dist:'',time:'',date:''};
+  return '<div class="run-modal-backdrop"><section class="run-modal" role="dialog" aria-modal="true" aria-labelledby="run-modal-title"><div class="run-modal-head"><div><div class="lbl">NOVA CORRIDA</div><h2 id="run-modal-title">Cadastrar corrida</h2></div><button class="run-modal-close" type="button" aria-label="Fechar" onclick="closeRunModal()">×</button></div><label class="run-modal-label">DISTÂNCIA (KM)<input id="cd" inputmode="decimal" placeholder="Ex.: 5,0" value="'+svgEsc(d.dist)+'"></label><label class="run-modal-label">TEMPO (MM:SS OU H:MM:SS)<input id="ct" placeholder="Ex.: 28:30" value="'+svgEsc(d.time)+'"></label><label class="run-modal-label">DATA (DD/MM/AAAA, VAZIO = HOJE)<input id="cdt" placeholder="Ex.: 28/11/2026" value="'+svgEsc(d.date)+'"></label>'+(S.err?'<div class="err run-modal-error">'+S.err+'</div>':'')+'<button class="btn run-modal-save" type="button" onclick="addRun()">Salvar</button></section></div>';
+}let sim = null;
 const V = {
   login() {
     const creating = S.authMode === 'up';
@@ -181,9 +184,8 @@ const V = {
     const period = range === 7 ? 'Últimas 7 corridas' : range === 'all' ? 'Todo o histórico' : 'Últimos '+range+' dias';
     const metric = (label,value) => '<div class="chart-metric"><span>'+label+'</span><b>'+value+'</b></div>';
     const ranges = [[7,'7 corridas'],[30,'30 dias'],[90,'90 dias'],['all','Tudo']];
-    return '<h1>Corridas</h1><div class="card">'+field('DISTÂNCIA (KM)','cd','ex: 5','decimal')+field('TEMPO (MM:SS OU H:MM:SS)','ct','ex: 28:30')+field('DATA (DD/MM/AAAA, VAZIO = HOJE)','cdt','ex: 22/11/2026')+
-      '<button class="btn" onclick="addRun()">'+ic('plus',18)+'Salvar corrida</button>'+
-      '<label class="btn alt" style="margin-top:12px">'+ic('upload',18)+'Importar arquivo GPX<input type="file" accept=".gpx,application/gpx+xml" style="display:none" onchange="importGpx(this)"></label>'+(S.err ? '<div class="err">'+S.err+'</div>' : '')+'</div>'+
+    return '<h1>Corridas</h1><div class="card run-entry-card"><button class="btn" type="button" onclick="openRunModal()">'+ic('plus',18)+'Cadastrar corrida</button>'+
+      '<label class="btn alt run-import-button">'+ic('upload',18)+'Importar GPX<input type="file" accept=".gpx,application/gpx+xml" onchange="importGpx(this)"></label>'+(S.err&&!S.runModal?'<div class="err">'+S.err+'</div>':'')+'</div>'+(S.runModal?runModalHtml():'')+
       pendingRunLinkCard()+'<section class="progress-section"><h2>Seu progresso</h2><p class="sub">Veja sua distância e seu ritmo ao longo do tempo.</p><div class="chips chart-filters">'+ranges.map(([v,l]) => '<button class="chip '+(String(range)===String(v)?'on':'')+'" onclick="setChartRange(\''+v+'\')">'+l+'</button>').join('')+'</div>'+
       (filtered.length ? '<p class="chart-period">'+period+' · '+filtered.length+' '+(filtered.length===1?'corrida':'corridas')+'</p><div class="chart-summary">'+metric('DISTÂNCIA TOTAL',totalKm.toFixed(1)+' km')+metric('MÉDIA POR CORRIDA',avgKm.toFixed(1)+' km')+metric('PACE MÉDIO',fmtPace(avgPace))+metric('MELHOR PACE',fmtPace(bestPace))+'</div>'+
       '<div class="card chart-card"><h3>Distância por corrida</h3><p class="chart-help">Cada barra representa uma corrida. Barra mais alta = mais quilômetros.</p>'+chartSvg(data,'distance')+'</div>'+
@@ -290,19 +292,22 @@ $('#app').addEventListener('click',(e)=>{
   const row=target.closest('[data-toggle-session]');
   if(row) toggleSession(Number(row.dataset.week),Number(row.dataset.session));
 });
-function go(t) { if(t==='correr') previewRequested=false; S.tab=t; S.err=''; S.activeWorkout=null; S.sessionSaved=null; S.planEditor=false; render(); window.scrollTo(0,0); }
+function go(t) { if(t==='correr') previewRequested=false; S.runModal=false; S.tab=t; S.err=''; S.activeWorkout=null; S.sessionSaved=null; S.planEditor=false; render(); window.scrollTo(0,0); }
 function calc() {
   const d = num($('#kd').value), t = toSecs($('#kt').value), p = toSecs($('#kp').value); let r = null;
   if (d && t && !p) r = ['PACE', fmtPace(t/d)]; else if (d && p && !t) r = ['TEMPO', fmtTime(p*d)]; else if (t && p && !d) r = ['DISTÂNCIA', (t/p).toFixed(2)+' km']; else if (d && t && p) r = ['ATENÇÃO', 'Deixe um campo vazio'];
   $('#res').innerHTML = r ? '<div class="hero"><div class="l">'+r[0]+'</div><div style="font-size:30px;font-weight:800">'+r[1]+'</div></div>' : '';
 }
 function limpar() { ['#kd','#kt','#kp'].forEach((s) => $(s).value = ''); $('#res').innerHTML = ''; }
+function openRunModal() { S.runDraft={dist:'',time:'',date:''}; S.runModal=true; S.err=''; render(); }
+function closeRunModal() { S.runModal=false; S.runDraft={dist:'',time:'',date:''}; S.err=''; render(); }
 function addRun() {
-  const dist = num($('#cd').value), secs = toSecs($('#ct').value);
+  S.runDraft={dist:$('#cd').value,time:$('#ct').value,date:$('#cdt').value};
+  const dist = num(S.runDraft.dist), secs = toSecs(S.runDraft.time);
   if (!dist || !secs) { S.err = 'Preencha distância e tempo.'; return render(); }
-  const dt = parseData($('#cdt').value);
+  const dt = parseData(S.runDraft.date);
   if (!dt) { S.err = 'Data inválida ou no futuro. Use dd/mm/aaaa.'; return render(); }
-  S.err = ''; S.runs.push({ id: dt.ts, dist, secs, l: dt.l, source:'manual' }); S.runs.sort((a, b) => a.id - b.id); save(); render();
+  S.err = ''; S.runModal=false; S.runDraft={dist:'',time:'',date:''}; S.runs.push({ id: dt.ts, dist, secs, l: dt.l, source:'manual' }); S.runs.sort((a, b) => a.id - b.id); save(); render();
 }
 function toggleRunMenu(id) { S.menuRun = S.menuRun === id ? null : id; S.editRun = null; S.runEditErr = ''; render(); }
 function editRun(id) { const r = S.runs.find((x) => x.id === id); if (!r || !manualRun(r)) return; S.editRun = id; S.menuRun = null; S.runEditErr = ''; render(); }
