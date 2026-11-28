@@ -283,9 +283,12 @@ function render0() {
   $('#tabs').innerHTML=tabBarHtml();
 }function render() { render0(); afterRender(); }
 $('#app').addEventListener('click',(e)=>{
-  const button=e.target.closest('[data-open-workout]');
-  if(!button)return;
-  openWorkout(Number(button.dataset.week),Number(button.dataset.session));
+  const target=e.target instanceof Element?e.target:e.target.parentElement;
+  if(!target)return;
+  const done=target.closest('[data-complete-session]');
+  if(done){toggleSessionComplete(Number(done.dataset.week),Number(done.dataset.session));return;}
+  const row=target.closest('[data-toggle-session]');
+  if(row) toggleSession(Number(row.dataset.week),Number(row.dataset.session));
 });
 function go(t) { if(t==='correr') previewRequested=false; S.tab=t; S.err=''; S.activeWorkout=null; S.sessionSaved=null; S.planEditor=false; render(); window.scrollTo(0,0); }
 function calc() {
@@ -457,7 +460,11 @@ async function importPlanFile(input) {
   save(); render();
 }function openWorkout(weekIndex,sessionIndex) { const weeks=getPlanWeeks(), w=weeks[weekIndex], day=w&&Array.isArray(w.dias)?w.dias[sessionIndex]:null; if(!day) { S.err='Não encontrei os detalhes deste treino. Atualize o plano e tente novamente.'; return render(); } S.err=''; S.activeWorkout={weekIndex,sessionIndex}; S.sessionView='detail'; S.sessionLogErr=''; S.sessionSaved=null; render(); window.scrollTo(0,0); }
 function closeWorkout() { S.activeWorkout=null; S.sessionView='detail'; S.sessionLogErr=''; render(); window.scrollTo(0,0); }
-function openSessionLog() { if(!activeWorkoutData()) return; S.sessionView='log'; S.sessionLogErr=''; render(); window.scrollTo(0,0); }
+function openSessionLogFor(weekIndex,sessionIndex) {
+  const w=getPlanWeeks()[weekIndex], day=w&&Array.isArray(w.dias)?w.dias[sessionIndex]:null;
+  if(!day){S.err='Não encontrei este treino no plano.';return render();}
+  S.err=''; S.activeWorkout={weekIndex,sessionIndex}; S.sessionView='log'; S.sessionLogErr=''; S.sessionSaved=null; render(); window.scrollTo(0,0);
+}function openSessionLog() { if(!activeWorkoutData()) return; S.sessionView='log'; S.sessionLogErr=''; render(); window.scrollTo(0,0); }
 function backToSessionDetails() { S.sessionView='detail'; S.sessionLogErr=''; render(); }
 function finishSessionLog() {
   const item=activeWorkoutData(); if(!item) return;
@@ -504,16 +511,22 @@ function toggleWeek(index) {
   if(i>=0) open.splice(i,1); else open.push(index); S.openWeeks=open; render();
 }
 function toggleSession(week,index) { const key=week+'-'+index; S.openSession=S.openSession===key ? null : key; render(); }
+function inlineSessionDetails(day,weekIndex,sessionIndex) {
+  const target=day.tempoAlvo||day.paceAlvo?'<p class="session-inline-target">Meta'+(day.tempoAlvo?' · '+day.tempoAlvo:'')+(day.tempoAlvo&&day.paceAlvo?' · ':'')+(day.paceAlvo?day.paceAlvo+'/km':'')+'</p>':'';
+  const pre=Array.isArray(day.pre)&&day.pre.length?'<div class="session-inline-advice"><b>ANTES</b><span>'+day.pre.join(' · ')+'</span></div>':'';
+  const post=Array.isArray(day.pos)&&day.pos.length?'<div class="session-inline-advice"><b>DEPOIS</b><span>'+day.pos.join(' · ')+'</span></div>':'';
+  return '<div class="session-inline-details"><div class="session-inline-block"><b>AQUECIMENTO</b><p>'+workoutWarmup(day)+'</p></div><div class="session-inline-block"><b>TREINO</b><p>'+workoutMain(day)+'</p></div><div class="session-inline-block"><b>DESAQUECIMENTO</b><p>'+workoutCooldown(day)+'</p></div>'+target+pre+post+'<button class="btn session-inline-button" type="button" onclick="openSessionLogFor('+weekIndex+','+sessionIndex+')">Concluir treino</button></div>';
+}
 function weekCard(w,index,start) {
-  const open=Array.isArray(S.openWeeks) ? S.openWeeks.includes(index) : index===semAtual();
+  const open=Array.isArray(S.openWeeks)?S.openWeeks.includes(index):index===semAtual();
   const days=Array.isArray(w.dias)?w.dias:[], total=days.reduce((sum,d)=>sum+(Number(d.km)||0),0), title=w.titulo||('Semana '+(index+1));
   const completed=days.filter((d,j)=>S.completed[sessionKey(index,j)]).length;
   const segments=days.map((d,j)=>'<i class="week-segment '+(S.completed[sessionKey(index,j)]?'done':'')+'"></i>').join('');
   const rows=days.map((d,j)=>{
-    const type=d.tipo||d.n||'Treino', dia=d.dia||('Treino '+(j+1)), done=!!S.completed[sessionKey(index,j)], distance=Number(d.km)>0?String(d.km).replace('.',',')+' km':'';
-return '<div class="session-item '+(done?'is-complete':'')+'"><button class="session-open" type="button" data-open-workout="1" data-week="'+index+'" data-session="'+j+'" aria-label="Abrir detalhes: '+type+'"><span class="session-day">'+dia+'</span><span class="workout-badge '+workoutClass(type)+'"></span><span class="session-title">'+type+'</span><span class="session-distance">'+distance+'</span>'+ic('back',18)+'</button><button class="session-complete '+(done?'done':'')+'" type="button" aria-label="'+(done?'Treino concluído':'Marcar treino como concluído')+'" onclick="toggleSessionComplete('+index+','+j+')">'+ic('check',17)+'</button></div>';
+    const type=d.tipo||d.n||'Treino', dia=d.dia||('Treino '+(j+1)), done=!!S.completed[sessionKey(index,j)], distance=Number(d.km)>0?String(d.km).replace('.',',')+' km':'', expanded=S.openSession===index+'-'+j;
+    return '<div class="session-item '+(done?'is-complete':'')+'"><div class="session-row-main"><button class="session-open" type="button" data-toggle-session="1" data-week="'+index+'" data-session="'+j+'" aria-expanded="'+expanded+'" aria-label="Ver detalhes: '+type+'"><span class="session-day">'+dia+'</span><span class="workout-badge '+workoutClass(type)+'"></span><span class="session-title">'+type+'</span><span class="session-distance">'+distance+'</span>'+ic('back',18)+'</button><button class="session-complete '+(done?'done':'')+'" type="button" data-complete-session="1" data-week="'+index+'" data-session="'+j+'" aria-pressed="'+done+'" aria-label="'+(done?'Marcar como pendente':'Marcar treino como concluído')+'">'+ic('check',17)+'</button></div>'+(expanded?inlineSessionDetails(d,index,j):'')+'</div>';
   }).join('');
-  return '<article class="week-card '+(open?'is-open':'')+'"><button class="week-toggle" aria-expanded="'+open+'" onclick="toggleWeek('+index+')"><span class="week-topline">'+weekDateLabel(start,index)+'</span><span class="week-heading"><b>'+title+'</b>'+ic('back',21)+'</span><span class="week-progress" aria-label="'+completed+' de '+days.length+' treinos concluídos">'+segments+'</span><span class="week-progress-label">'+completed+' de '+days.length+' treinos concluídos</span><span class="week-stats"><span>Total de treinos: <b>'+days.length+'</b></span><span>Distância: <b>'+total.toFixed(2).replace('.',',')+' km</b></span></span></button>'+(open ? '<div class="week-sessions">'+(w.foco ? '<p class="week-focus">'+w.foco+'</p>' : '')+rows+'</div>' : '')+'</article>';
+  return '<article class="week-card '+(open?'is-open':'')+'"><button class="week-toggle" aria-expanded="'+open+'" onclick="toggleWeek('+index+')"><span class="week-topline">'+weekDateLabel(start,index)+'</span><span class="week-heading"><b>'+title+'</b>'+ic('back',21)+'</span><span class="week-progress" aria-label="'+completed+' de '+days.length+' treinos concluídos">'+segments+'</span><span class="week-progress-label">'+completed+' de '+days.length+' treinos concluídos</span><span class="week-stats"><span>Total de treinos: <b>'+days.length+'</b></span><span>Distância: <b>'+total.toFixed(2).replace('.',',')+' km</b></span></span></button>'+(open?'<div class="week-sessions">'+(w.foco?'<p class="week-focus">'+w.foco+'</p>':'')+rows+'</div>':'')+'</article>';
 }const semChips = () => S.treino.semanas.length > 1 ? '<div class="chips">'+S.treino.semanas.map((w, i) => '<button class="chip '+(semAtual() === i ? 'on' : '')+'" onclick="setSem('+i+')">Semana '+(i+1)+'</button>').join('')+'</div>' : '';
 function setSem(i) { S.sem = i; render(); }
 
